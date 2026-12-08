@@ -123,7 +123,7 @@ export default function App() {
   const [deobfOutput, setDeobfOutput] = useState("")
   const [deobfStatus, setDeobfStatus] = useState<string[]>([])
   const [deobfForce, setDeobfForce] = useState(false)
-  const [deobfEngine, setDeobfEngine] = useState<"prometheus" | "luraph">("prometheus")
+  const [deobfEngine, setDeobfEngine] = useState<"prometheus" | "luraph" | "luraph151">("prometheus")
   const [source, setSource] = useState(initialSource)
   const [output, setOutput] = useState("")
   const [preset, setPreset] = useState<PresetName>("Medium")
@@ -405,17 +405,17 @@ export default function App() {
 
     setActiveJob("deobfuscate")
     setDeobfOutput("")
-    setDeobfStatus([`Starting ${deobfEngine === "prometheus" ? "Prometheus" : "Luraph v15.1"} deobfuscation…`])
+    setDeobfStatus([`Starting ${deobfEngine === "prometheus" ? "Prometheus" : deobfEngine === "luraph151" ? "Luraph 15.1 Native" : "Luraph v15.1"} deobfuscation…`])
     try {
-      if (deobfEngine === "luraph") {
-        setDeobfStatus(["Sending source to Luraph API…", "VM tracing and lifting can take several minutes.", "If hosted on GitHub Pages, configure VITE_LURAPH_API_URL to your deployed backend URL."])
+      if (deobfEngine === "luraph" || deobfEngine === "luraph151") {
+        setDeobfStatus([deobfEngine === "luraph151" ? "Sending source to local Luraph 15.1 engine…" : "Sending source to Luraph API…", "VM tracing and lifting can take several minutes.", deobfEngine === "luraph151" ? "Start the local server with pnpm luraph:server and build the native engine first." : "If hosted on GitHub Pages, configure VITE_LURAPH_API_URL to your deployed backend URL."])
         const controller = new AbortController()
         const timeout = window.setTimeout(() => controller.abort(), 10 * 60 * 1000)
         let response: Response
         try {
           const configuredApi = (import.meta.env.VITE_LURAPH_API_URL as string | undefined)?.trim().replace(/\\/$/, "")
           const apiUrl = configuredApi ? `${configuredApi}/api/luraph` : "/api/luraph"
-          response = await fetch(apiUrl, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ source: deobfSource }), signal: controller.signal })
+          response = await fetch(apiUrl, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ source: deobfSource, engine: deobfEngine === "luraph151" ? "native151" : "legacy" }), signal: controller.signal })
         } finally { window.clearTimeout(timeout) }
         const result = await response.json() as { ok?: boolean; code?: string; error?: string; notes?: string[]; warnings?: string[] }
         if (!response.ok || !result.ok) throw new Error(result.error || `Luraph backend returned HTTP ${response.status}`)
@@ -860,9 +860,9 @@ export default function App() {
               <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs font-medium text-muted-foreground">
                 <span>Deobfuscation</span>
                 <div className="flex flex-wrap items-center gap-2">
-                  <div className="flex items-center gap-2"><Label className="text-xs font-semibold text-foreground">Engine:</Label><Select value={deobfEngine} onValueChange={(value) => setDeobfEngine(value as "prometheus" | "luraph")} disabled={isBusy}>
+                  <div className="flex items-center gap-2"><Label className="text-xs font-semibold text-foreground">Engine:</Label><Select value={deobfEngine} onValueChange={(value) => setDeobfEngine(value as "prometheus" | "luraph" | "luraph151")} disabled={isBusy}>
                     <SelectTrigger className="h-8 w-[190px] text-sm" aria-label="Deobfuscation engine"><SelectValue placeholder="Select engine" /></SelectTrigger>
-                    <SelectContent><SelectItem value="prometheus">Prometheus</SelectItem><SelectItem value="luraph">Luraph v15.1</SelectItem></SelectContent>
+                    <SelectContent><SelectItem value="prometheus">Prometheus</SelectItem><SelectItem value="luraph">Luraph v15.1 (legacy API)</SelectItem><SelectItem value="luraph151">Luraph 15.1 Native (Local)</SelectItem></SelectContent>
                   </Select></div>
                   {deobfEngine === "prometheus" && <div className="flex items-center gap-1.5" title="Skip automatic Prometheus detection for compatible forks. Parsing and deobfuscation checks still apply.">
                     <Switch id="deobf-force" size="sm" checked={deobfForce} onCheckedChange={setDeobfForce} disabled={isBusy} />
